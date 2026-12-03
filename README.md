@@ -67,3 +67,23 @@ See [evidence-first submission pack and readiness checklist](HACKATHON_SUBMISSIO
 
 The reproducible recording pipeline is in [make_actual_demo.py](make_actual_demo.py), with offline replay and test verification; the male narration uses the built-in Windows Speech API in [make_narration.ps1](make_narration.ps1).
 
+
+### Optional authenticated Pro verification
+
+Keyless and offline replay remain available unchanged. To verify the same
+report with authenticated CMC data, inject the existing `CMC_PRO_API_KEY`
+through a local secret manager or server-side process environment, then run:
+
+```sh
+python cmc_market_radar.py --pro --limit 10 --out /tmp/cmc_pro_report.html
+```
+
+The client sends the credential only in the `X-CMC_PRO_API_KEY` header to the
+fixed HTTPS host (redirects are refused). Neither the command nor the generated
+HTML/JSON contains the credential. The [documented Pro v3 endpoint](https://coinmarketcap.com/api/documentation/pro-api-reference/cryptocurrency)
+returns each asset’s quotes as an array; the report selects the USD entry.
+Failures never fall back to Keyless or to offline snapshots. Never expose the
+key in GitHub Pages, logs, or evidence.
+For submission evidence, record only the endpoint, source timestamp and
+sanitized displayed results. While this patch is verified with mocked
+responses, do not claim a live authenticated response until one is obtained.
