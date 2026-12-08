@@ -1,0 +1,11 @@
+{
+  "observed_utc": "2026-12-08T13:32:00.587787+00:00",
+  "source_timestamp_utc": "2026-12-08T13:32:00.475000+00:00",
+  "endpoint": "https://pro-api.coinmarketcap.com/v3/cryptocurrency/listings/latest",
+  "api_error_code": 0,
+  "listings_received": 10,
+  "valid_assets": 10,
+  "source_commit": "3dddc0252f677385a58da40020fc116c6a8b6701",
+  "mode": "authenticated Pro GET; no fallback",
+  "credit_or_prize_claimed": false
+}
