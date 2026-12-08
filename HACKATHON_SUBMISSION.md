@@ -3,7 +3,7 @@
 **Project:** LDN Crypto Market Radar  
 **Team:** LuxeDigitalNest (independent builder)  
 **Track:** Data and Visualisation  
-**Status (2026-11-21):** Public, working historical-data demonstration and source code; **REGISTERED AND SUBMITTED** to the CoinMarketCap Round 2 DoraHacks hackathon. The official entry is **Under Review**. No award or judging acceptance claimed.
+**Original submission status (2026-11-21):** Public, working historical-data demonstration and source code; **REGISTERED AND SUBMITTED** to the CoinMarketCap Round 2 DoraHacks hackathon. The official entry is **Under Review**. No award or judging acceptance claimed.
 
 ## Project summary (submitted)
 
@@ -33,12 +33,18 @@ The published GitHub Pages demo is a timestamped **20 November 2026 snapshot**, 
 
 The signed-in [official event Builds page](https://dorahacks.io/hackathon/coinmarketcap-api-202611/build) lists BUIDL #51492 as **Under Review**. A direct browser GET to the ten-listing keyless endpoint returned HTTP 200, CMC error code `0`, ten listings and ten finite numeric USD price quotes in the quote arrays. CMC source timestamp: `2026-11-24T23:41:26.037Z`. This was a read-only endpoint check; the existing static Pages dashboard and original video were not refreshed, no API key or reward was obtained, and no new submission was made.
 
+## 8 December 2026 — authenticated Pro integration
+
+The optional authenticated CoinMarketCap Pro v3 mode is now merged into `main` (merge commit `049f4d4de25b6128c9fa91816483e3de3aacaabd`). A genuine authenticated GET at 13:32 UTC on 8 December returned CMC error code 0, ten listings and ten valid assets. The [sanitized receipt](evidence/cmc-pro-receipt-20261208.json) records the source commit and timestamp. All 16 local regression tests passed on the pinned implementation. No API credentials are published. The existing [DoraHacks BUIDL 51492](https://dorahacks.io/build/51492) description was updated and publicly reverified; no duplicate entry was created. Judging and awards remain unverified.
+
+The original keyless and historical-replay paths remain supported. To run the optional authenticated mode, privately set `CMC_PRO_API_KEY` in the local process environment, then run `python cmc_market_radar.py --pro --limit 10 --out latest.html`. The credential is sent only in the authentication header; redirects and authentication failures are rejected, without silent fallback. The static historical dashboard remains a dated demonstration.
+
 ## Exact CMC API usage
 
 Provider: CoinMarketCap **Keyless Public API**.  
 Endpoint: `GET https://pro-api.coinmarketcap.com/public-api/v3/cryptocurrency/listings/latest?start=1&limit=50&convert=USD`
 
-For the saved reproducible ten-coin example, `limit=10`. Source timestamps are read from the actual API response's `status.timestamp`. Input response shape and numeric fields are checked; malformed or unavailable data raises an explicit error. The JSON fixture is a historical source observation, not a simulated or predicted price feed. No API keys are stored or required by this implementation.
+For the saved reproducible ten-coin example, `limit=10`. Source timestamps are read from the actual API response's `status.timestamp`. Input response shape and numeric fields are checked; malformed or unavailable data raises an explicit error. The JSON fixture is a historical source observation, not a simulated or predicted price feed. No API keys are stored in the repository. The original keyless path requires no key; the optional authenticated Pro path requires a privately configured credential.
 
 ### Reproduce with no API credentials
 
@@ -76,7 +82,7 @@ Market-breadth snapshots often hide their selection bias. This demo makes the sa
 - [x] Local reproduction and unit-test commands
 - [x] Match the registered CMC API account email to the event registration. Startup-tier promotional upgrade remains unverified.
 - [x] Register existing @luxedigitalnest DoraHacks account for **CMC Round 2**, confirmation from authenticated event UI and HTTP 200
-- [ ] If the judges require an **account-specific Pro API key**, implement a *server-side, secret-protected* call; never publish the key. Do not misrepresent the keyless API as the authenticated Pro API.
+- [x] Optional account-specific Pro API mode implemented, authenticated with a real request and documented with a sanitized receipt on 8 December 2026. No key published.
 - [x] Produce original 72-second browser-capture video with actual data replay, rendered dashboard and 10 passing tests; male synthetic narration (Microsoft David), no third-party music
 - [x] Create public DoraHacks BUIDL at https://dorahacks.io/build/51492 including GitHub, GitHub Pages and original video
 - [x] Publish the original @LuxeDigitalNest X post linking the BUIDL and demo video, tagged `#BuildwithCMC`; verify post URL https://x.com/LuxeDigitalNest/status/2124085478773182854
