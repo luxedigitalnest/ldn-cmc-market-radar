@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """LuxeDigitalNest / CMC Market Radar.
 
-A no-wallet, no-API-key CLI for viewing CoinMarketCap Keyless Public API market breadth.
+A no-wallet CLI for market breadth using Keyless Public API by default or opt-in CMC Pro.
 Only reads public information and writes local JSON/HTML files.
 Not financial advice and not a trading bot.
 """
@@ -12,6 +12,7 @@ import datetime as dt
 import html
 import json
 import math
+import os
 import pathlib
 import statistics
 import sys
@@ -22,6 +23,12 @@ import urllib.request
 
 BASE_URL = "https://pro-api.coinmarketcap.com/public-api"
 ENDPOINT = "/v3/cryptocurrency/listings/latest"
+PRO_URL = "https://pro-api.coinmarketcap.com/v3/cryptocurrency/listings/latest"
+KEYLESS_SOURCE = ("CoinMarketCap Keyless Public API", BASE_URL + ENDPOINT, "Live public request; no key used.")
+PRO_SOURCE = ("CoinMarketCap Pro API (authenticated)", PRO_URL,
+              "Live server-side request; credentials are not included in this report.")
+REPLAY_SOURCE = ("CoinMarketCap snapshot (offline replay)", None,
+                 "Offline replay; no live request was made.")
 STABLECOINS = {
     "USDT", "USDC", "DAI", "FDUSD", "USDE", "USDD", "TUSD", "PYUSD",
     "USDP", "USD1", "RLUSD", "EURC", "FRAX", "EURCV", "SUSD", "GUSD",
@@ -66,7 +73,51 @@ def get_keyless_listings(limit=100, fetcher=None, attempts=3):
     raise RuntimeError("No response")
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, "Redirect refused", headers, fp)
+
+
+def get_pro_listings(limit=100, fetcher=None, attempts=3):
+    """Use only the configured key against the fixed HTTPS CMC endpoint."""
+    if type(limit) is not int or not 10 <= limit <= 100:
+        raise ValueError("Limit must be an integer between 10 and 100")
+    key = os.environ.get("CMC_PRO_API_KEY", "").strip()
+    if not key:
+        raise ValueError("Set CMC_PRO_API_KEY in the process environment to use --pro")
+    if any(ord(ch) < 33 or ord(ch) > 126 for ch in key):
+        raise ValueError("CMC_PRO_API_KEY is not a valid single-line header value")
+    if fetcher is None:
+        fetcher = urllib.request.build_opener(_NoRedirect()).open
+    qs = urllib.parse.urlencode({"start": 1, "limit": limit, "convert": "USD"})
+    request = urllib.request.Request(f"{PRO_URL}?{qs}", headers={
+        "Accept": "application/json", "User-Agent": "LDN-MarketRadar/0.1 (+research demo)",
+        "X-CMC_PRO_API_KEY": key,
+    })
+    for n in range(attempts):
+        try:
+            with fetcher(request, timeout=20) as response:
+                payload = json.load(response)
+        except urllib.error.HTTPError as err:
+            if err.code in (429, 500, 502, 503, 504) and n < attempts - 1:
+                time.sleep(2 ** n)
+                continue
+            raise ValueError(f"CMC Pro request failed (HTTP {err.code}); check key, plan or service status") from None
+        except (OSError, ValueError, UnicodeError, TypeError):
+            raise ValueError("CMC Pro request failed or returned invalid JSON") from None
+        status = payload.get("status") if isinstance(payload, dict) else None
+        code = status.get("error_code") if isinstance(status, dict) else None
+        if type(code) not in (int, str) or str(code) != "0":
+            # Never include arbitrary remote strings or the response body in diagnostics.
+            raise ValueError("CMC Pro API did not report success; check key and plan")
+        if not isinstance(payload.get("data"), list):
+            raise ValueError("CMC Pro returned no listings array")
+        return payload
+    raise ValueError("CMC Pro request was not attempted")
+
+
 def _usd_quote(asset):
+    """Pick USD from current v3 quote arrays or legacy snapshot quote objects."""
     quotes = asset.get("quote")
     if isinstance(quotes, list):
         return next((x for x in quotes if isinstance(x, dict) and x.get("symbol") == "USD"), {})
@@ -75,7 +126,7 @@ def _usd_quote(asset):
     return {}
 
 
-def summarize(payload):
+def summarize(payload, source=KEYLESS_SOURCE):
     if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
         raise ValueError("Expected a CMC object with a data list")
     out = []
@@ -125,7 +176,9 @@ def summarize(payload):
         regime = "Mixed market breadth (sample)"
     return {
         "title": "LDN CoinMarketCap Market Radar",
-        "source": f"{BASE_URL}{ENDPOINT}",
+        "source": source[1],
+        "source_label": source[0],
+        "source_note": source[2],
         "source_timestamp_utc": str(payload.get("status", {}).get("timestamp") or "Unknown"),
         "processed_timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "coverage": {"listings_received": len(payload["data"]), "valid_assets": len(out), "nonstable_with_change": len(tradeable), "excluded_stablecoins": len(out) - len([a for a in out if not a["stablecoin_excluded"]])},
@@ -172,31 +225,43 @@ h1{font-size:27px;margin:4px 0}p,.muted,small{color:#abb7c8}a{color:#8abdf8}.pil
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:28px 0}.stat{background:#161f2c;border:1px solid #26384c;border-radius:13px;padding:17px}.value{font-size:25px;font-weight:750}.label{font-size:12px;color:#a9b5c5}.positive{color:#69d5a8}.negative{color:#f696a6}
 .bar{height:18px;background:#994051;border-radius:12px;overflow:hidden}.bar span{display:block;height:100%;background:#31886b}
 .table{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:650px}th,td{padding:11px;border-bottom:1px solid #2d3848;text-align:left}th{font-size:12px;color:#a9b5c5}td small{display:block;font-size:12px}.num{text-align:right;font-variant-numeric:tabular-nums}section{margin-top:32px}footer{margin-top:28px;font-size:12px;color:#a9b5c5}li{margin:6px 0}
-</style></head><body><main><header><div><div class='muted'>LUXEDIGITALNEST / RESEARCH</div><h1>Crypto Market Radar</h1><p>Source timestamp: {TIMESTAMP}</p></div><div class='pill'>CMC Keyless API · read-only</div></header>
+</style></head><body><main><header><div><div class='muted'>LUXEDIGITALNEST / RESEARCH</div><h1>Crypto Market Radar</h1><p>Source timestamp: {TIMESTAMP}</p></div><div class='pill'>{SOURCE_LABEL} · read-only</div></header>
 <div class='grid'><div class='stat'><div class='label'>Market breadth · up 24h</div><div class='value'>{BREADTH}%</div></div><div class='stat'><div class='label'>Median 24h · ex stablecoins</div><div class='value'>{MEDIAN}%</div></div><div class='stat'><div class='label'>Assets · ex stablecoins</div><div class='value'>{COUNT}</div></div><div class='stat'><div class='label'>BTC share of sampled cap</div><div class='value'>{BTC}</div></div></div>
 <section><h2>{REGIME}</h2><div class='bar'><span style='width:{BAR}%'></span></div><p>{UP} up · {DOWN} down · {FLAT} flat. This is a sample, not a trade recommendation.</p></section>
 <section><h2>Observed assets</h2><div class='table'><table><thead><tr><th>#</th><th>Coin</th><th class='num'>Price (USD)</th><th class='num'>24h</th><th class='num'>Market cap</th><th class='num'>Type</th></tr></thead><tbody>{ROWS}</tbody></table></div></section>
-<section><h2>Data limitations</h2><ul>{CAVEATS}</ul></section><footer>CoinMarketCap API source: <a href='{SOURCE}'>{SOURCE}</a>. Generated locally. No wallet or API key used.</footer></main></body></html>"""
+<section><h2>Data limitations</h2><ul>{CAVEATS}</ul></section><footer>Source: {SOURCE_LINK}. Generated locally. {SOURCE_NOTE}</footer></main></body></html>"""
     for k, v in {
         "TIMESTAMP":esc(summary["source_timestamp_utc"]),"BREADTH":f"{up_pct:.1f}",
         "MEDIAN":f"{br['median_change_24h_pct']:+.2f}","COUNT":str(summary["coverage"]["nonstable_with_change"]),
         "BTC":btc_share,"REGIME":esc(summary["regime_description"]),"BAR":f"{up_pct:.1f}",
         "UP":str(br["up_24h"]),"DOWN":str(br["down_24h"]),"FLAT":str(br["flat_24h"]),
-        "ROWS":"\n".join(rows),"CAVEATS":caveat,"SOURCE":esc(summary["source"])
+        "ROWS":"\n".join(rows),"CAVEATS":caveat,
+        "SOURCE_LABEL": esc(summary.get("source_label", "CoinMarketCap")),
+        "SOURCE_NOTE": esc(summary.get("source_note", "")),
+        "SOURCE_LINK": f'<a href="{esc(summary["source"])}">{esc(summary["source"])}</a>'
+                       if summary.get("source") in (KEYLESS_SOURCE[1], PRO_URL) else "Offline snapshot",
     }.items():
         template=template.replace("{"+k+"}",v)
     return template
 
 
 def main(argv=None):
-    ap=argparse.ArgumentParser(description="Read-only, no-key CMC market breadth report")
+    ap=argparse.ArgumentParser(description="Read-only CMC market breadth report (Keyless by default)")
     ap.add_argument("--limit",type=int,default=50,help="Number of largest coins, between 10 and 100")
     ap.add_argument("--out",default="cmc_radar.html",help="HTML output file")
-    ap.add_argument("--from-json",default=None,help="Replay a saved CMC response (does not connect to web)")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--from-json", default=None, help="Replay a saved CMC response (does not connect to web)")
+    mode.add_argument("--pro", action="store_true", help="Use CMC Pro with CMC_PRO_API_KEY from the environment")
     args=ap.parse_args(argv)
     try:
-        payload=json.loads(pathlib.Path(args.from_json).read_text(encoding="utf8")) if args.from_json else get_keyless_listings(args.limit)
-        report=summarize(payload)
+        if args.from_json:
+            payload = json.loads(pathlib.Path(args.from_json).read_text(encoding="utf8"))
+            source = REPLAY_SOURCE
+        elif args.pro:
+            payload, source = get_pro_listings(args.limit), PRO_SOURCE
+        else:
+            payload, source = get_keyless_listings(args.limit), KEYLESS_SOURCE
+        report = summarize(payload, source=source)
         path=pathlib.Path(args.out)
         path.parent.mkdir(parents=True,exist_ok=True)
         path.write_text(render_html(report),encoding="utf-8")
